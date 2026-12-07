@@ -1,0 +1,6 @@
+/* LifeTracker design system - plain CSS, no frameworks.
+   Bundled by esbuild via the `life_tracker_css` profile. */
+
+@import "./tokens.css";
+@import "./layout.css";
+@import "./components.css";

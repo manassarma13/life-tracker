@@ -1,0 +1,25 @@
+{
+  "name": "LifeTracker",
+  "short_name": "LifeTracker",
+  "description": "Track meals, diet goals, workouts, vitals, work, chores, music, and gaming in one daily dashboard.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1116",
+  "theme_color": "#2f6df4",
+  "icons": [
+    {
+      "src": "/images/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
