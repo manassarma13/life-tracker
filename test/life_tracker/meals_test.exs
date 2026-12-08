@@ -1,6 +1,7 @@
 defmodule LifeTracker.MealsTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Meals
 
@@ -323,7 +324,7 @@ defmodule LifeTracker.MealsTest do
   describe "realtime events" do
     test "create/update/delete broadcast {:changed, \"meals\", action, meal}" do
       scope = LifeTrackerWeb.DataCase.scope_for(LifeTrackerWeb.DataCase.register_user())
-      :ok = Events.subscribe("meals")
+      :ok = Events.subscribe("meals", Scope.user_id(scope))
 
       {:ok, meal} = Meals.create_meal(scope, meal_attrs())
       assert_receive {:changed, "meals", :created, ^meal}

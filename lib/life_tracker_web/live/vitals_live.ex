@@ -15,7 +15,7 @@ defmodule LifeTrackerWeb.VitalsLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("vitals")
+    if connected?(socket), do: Events.subscribe("vitals", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -74,14 +74,16 @@ defmodule LifeTrackerWeb.VitalsLive do
   @impl true
   def handle_event("save", %{"vital" => params}, socket) do
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Vitals.create_vital(scope(socket), params) do
           {:ok, vital} ->
             {:noreply, after_save(socket, vital, "Reading logged")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not log reading")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not log reading")}
         end
 
       id ->
@@ -91,9 +93,11 @@ defmodule LifeTrackerWeb.VitalsLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Reading updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update reading")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update reading")}
         end
     end
   end
@@ -128,9 +132,19 @@ defmodule LifeTrackerWeb.VitalsLive do
     {:noreply, reload(socket)}
   end
 
-  defp build_form(params) do
-    %Vital{} |> Vital.changeset(params) |> to_form()
+  defp build_form(%Vital{} = record) do
+    Vitals.change_vital(record) |> to_form()
   end
+
+  defp build_form(params) do
+    %Vital{} |> Vital.changeset(params) |> to_form(action: :validate)
+  end
+
+  defp format_value(value) when is_float(value) do
+    :erlang.float_to_binary(value, decimals: 1)
+  end
+
+  defp format_value(value), do: to_string(value)
 
   defp average([]), do: nil
 
@@ -188,11 +202,15 @@ defmodule LifeTrackerWeb.VitalsLive do
           <div class="lt-stat-grid">
             <.stat
               label="Today"
-              value={(@latest && @latest.value) || "—"}
+              value={if @latest, do: format_value(@latest.value), else: "—"}
               detail={@unit}
               variant="accent"
             />
-            <.stat label="14-day average" value={@average || "—"} detail={@unit} />
+            <.stat
+              label="14-day average"
+              value={if @average, do: format_value(@average), else: "—"}
+              detail={@unit}
+            />
           </div>
 
           <div :if={@spark} class="lt-spark">
@@ -233,11 +251,13 @@ defmodule LifeTrackerWeb.VitalsLive do
       </div>
 
       <div class="lt-list" id="vital-items" phx-update="stream">
-        <p class="lt-empty-state">No readings match this metric.</p>
+        <p :if={@count == 0} id="vital-empty" class="lt-empty-state">
+          No readings match this metric.
+        </p>
         <div :for={{id, vital} <- @streams.vitals} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="pulse" /></span>
           <div class="lt-item__main">
-            <p class="lt-item__title">{vital.value} {vital.unit}</p>
+            <p class="lt-item__title">{format_value(vital.value)} {vital.unit}</p>
             <p class="lt-item__sub">
               {titleize(vital.metric)} · {Calendar.strftime(vital.taken_at, "%b %d, %H:%M")}
             </p>
@@ -265,5 +285,8 @@ defmodule LifeTrackerWeb.VitalsLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

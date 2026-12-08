@@ -17,7 +17,7 @@ defmodule LifeTrackerWeb.MeetingsLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("meetings")
+    if connected?(socket), do: Events.subscribe("meetings", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -108,14 +108,16 @@ defmodule LifeTrackerWeb.MeetingsLive do
     attrs = normalize(params)
 
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Meetings.create_meeting(scope(socket), attrs) do
           {:ok, meeting} ->
             {:noreply, after_save(socket, meeting, "Meeting created")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not create meeting")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not create meeting")}
         end
 
       id ->
@@ -125,9 +127,11 @@ defmodule LifeTrackerWeb.MeetingsLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Meeting updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update meeting")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update meeting")}
         end
     end
   end
@@ -173,6 +177,10 @@ defmodule LifeTrackerWeb.MeetingsLive do
   @impl true
   def handle_info({:changed, _topic, _action, _item}, socket) do
     {:noreply, reload(socket)}
+  end
+
+  defp build_form(%Meeting{} = record) do
+    Meetings.change_meeting(record) |> to_form()
   end
 
   defp build_form(params) do
@@ -233,7 +241,7 @@ defmodule LifeTrackerWeb.MeetingsLive do
       </div>
 
       <div class="lt-list" id="meeting-items" phx-update="stream">
-        <p class="lt-empty-state">No meetings match this filter.</p>
+        <p id="meeting-empty" class="lt-empty-state">No meetings match this filter.</p>
         <div :for={{id, meeting} <- @streams.meetings} id={id} class="lt-card">
           <div class="lt-card__head">
             <h2 class="lt-card__title">{meeting.title}</h2>
@@ -296,5 +304,8 @@ defmodule LifeTrackerWeb.MeetingsLive do
   defp badge_class("cancelled"), do: "lt-badge--danger"
   defp badge_class(_), do: "lt-badge--info"
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

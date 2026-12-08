@@ -1,6 +1,7 @@
 defmodule LifeTracker.WorkoutsTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Workouts
   alias LifeTracker.Workouts.Workout
@@ -267,7 +268,7 @@ defmodule LifeTracker.WorkoutsTest do
   describe "realtime events" do
     test "create/update/delete broadcast {:changed, \"workouts\", action, workout}" do
       scope = LifeTrackerWeb.DataCase.scope_for(LifeTrackerWeb.DataCase.register_user())
-      :ok = Events.subscribe("workouts")
+      :ok = Events.subscribe("workouts", Scope.user_id(scope))
 
       {:ok, workout} = Workouts.create_workout(scope, workout_attrs())
       assert_receive {:changed, "workouts", :created, ^workout}

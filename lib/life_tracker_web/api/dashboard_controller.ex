@@ -2,6 +2,7 @@ defmodule LifeTrackerWeb.Api.DashboardController do
   use LifeTrackerWeb, :controller
 
   alias LifeTracker.Dashboard
+  import LifeTrackerWeb.Api.Params
 
   def show(conn, params) do
     overview = Dashboard.daily_overview(conn.assigns.current_scope, date_param(params["date"]))
@@ -30,14 +31,5 @@ defmodule LifeTrackerWeb.Api.DashboardController do
         :gaming_wins
       ])
     )
-  end
-
-  defp date_param(nil), do: Date.utc_today()
-
-  defp date_param(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _ -> Date.utc_today()
-    end
   end
 end

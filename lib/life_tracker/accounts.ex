@@ -22,6 +22,9 @@ defmodule LifeTracker.Accounts do
 
   def get_user!(id), do: Repo.get!(User, id)
 
+  @doc "Fetch a user without raising, so stale session ids cannot crash a request."
+  def lookup_user(id), do: Repo.get(User, id)
+
   @doc "Every registered user, used by the reminder scheduler."
   def list_users, do: Repo.all(from(u in User, order_by: u.id))
 
@@ -29,11 +32,19 @@ defmodule LifeTracker.Accounts do
     Repo.get_by(User, email: String.downcase(email))
   end
 
+  # Constant work whether or not the email exists, so timing does not leak
+  # which accounts are registered.
+  @dummy_hash "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
   def get_user_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
     user = get_user_by_email(email)
 
-    if verify_password(password, user.password_hash), do: user, else: nil
+    if verify_password(password, (user && user.password_hash) || @dummy_hash) do
+      user
+    else
+      nil
+    end
   end
 
   def update_email(%User{} = user, attrs) do
@@ -51,6 +62,11 @@ defmodule LifeTracker.Accounts do
 
   def change_user(%User{} = user, attrs \\ %{}) do
     User.registration_changeset(user, attrs)
+  end
+
+  @doc "Changeset for a password change (no hash applied here)."
+  def change_password(%User{} = user, attrs \\ %{}) do
+    User.password_changeset(user, attrs)
   end
 
   defp put_password_hash(changeset) do

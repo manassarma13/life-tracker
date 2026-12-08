@@ -3,12 +3,13 @@ defmodule LifeTracker.RemindersTest do
 
   import Swoosh.TestAssertions
 
+  alias LifeTracker.Scope
   alias LifeTracker.{Chores, Events, Meetings, Reminders}
 
   setup do
     user = LifeTrackerWeb.DataCase.register_user()
     scope = LifeTrackerWeb.DataCase.scope_for(user)
-    Events.subscribe("reminders")
+    Events.subscribe("reminders", Scope.user_id(scope))
     Application.put_env(:swoosh, :shared_test_process, self())
     {:ok, user: user, scope: scope}
   end
@@ -40,6 +41,24 @@ defmodule LifeTracker.RemindersTest do
     assert meeting.status == "scheduled"
   end
 
+  test "an unchanged digest is not re-sent on later cycles", %{scope: scope} do
+    past = DateTime.add(DateTime.utc_now(), -1, :hour)
+
+    {:ok, _chore} =
+      Chores.create_chore(scope, %{title: "Deep clean kitchen", frequency: "weekly", due_at: past})
+
+    name = unique_name()
+    pid = start_supervised!({Reminders, name: name, interval: :timer.hours(1)})
+    Ecto.Adapters.SQL.Sandbox.allow(LifeTracker.Repo, self(), pid)
+
+    assert {:ok, delivered} = Reminders.check_now(name)
+    assert delivered == ["overdue chores"]
+
+    assert {:ok, []} = Reminders.check_now(name)
+    # assert_email_sent defaults to exactly one matching email
+    assert_email_sent(subject: "overdue chores: 1")
+  end
+
   test "sends nothing when there is nothing due", %{scope: scope} do
     later = DateTime.add(DateTime.utc_now(), 1, :hour)
 
@@ -57,6 +76,7 @@ defmodule LifeTracker.RemindersTest do
   test "a second user's reminders never reach the first user", %{scope: scope, user: user} do
     other = LifeTrackerWeb.DataCase.register_user()
     other_scope = LifeTrackerWeb.DataCase.scope_for(other)
+    Events.subscribe("reminders", other.id)
     past = DateTime.add(DateTime.utc_now(), -1, :hour)
 
     {:ok, _} = Chores.create_chore(scope, %{title: "Mine", frequency: "weekly", due_at: past})

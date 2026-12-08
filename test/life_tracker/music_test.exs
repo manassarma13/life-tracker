@@ -1,6 +1,7 @@
 defmodule LifeTracker.MusicTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Music
   alias LifeTracker.Music.Track
@@ -221,7 +222,7 @@ defmodule LifeTracker.MusicTest do
   describe "realtime" do
     test "create, rate, and delete broadcast track changes" do
       scope = DataCase.scope_for(DataCase.register_user())
-      Events.subscribe("tracks")
+      Events.subscribe("tracks", Scope.user_id(scope))
 
       {:ok, track} = track_attrs(scope)
       assert_receive {:changed, "tracks", :created, %{id: id}}

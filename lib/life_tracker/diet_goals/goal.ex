@@ -28,6 +28,7 @@ defmodule LifeTracker.DietGoals.Goal do
     |> validate_inclusion(:metric, @metrics)
     |> validate_inclusion(:period, @periods)
     |> validate_number(:target, greater_than: 0)
+    |> unique_constraint(:name, name: :diet_goals_user_id_name_index)
     |> validate_end_date()
   end
 

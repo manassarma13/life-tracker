@@ -1,6 +1,7 @@
 defmodule LifeTracker.OfficeTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Office
   alias LifeTracker.Office.Project
@@ -206,7 +207,7 @@ defmodule LifeTracker.OfficeTest do
       other = scope()
       {:ok, theirs} = Office.create_project(other, project_attrs())
 
-      assert_raise RuntimeError, "row does not belong to the current user", fn ->
+      assert_raise Ecto.NoResultsError, fn ->
         Office.get_project!(s, theirs.id)
       end
 
@@ -225,7 +226,7 @@ defmodule LifeTracker.OfficeTest do
   describe "realtime" do
     test "create_project/2 broadcasts a created event" do
       s = scope()
-      Events.subscribe("projects")
+      Events.subscribe("projects", Scope.user_id(s))
 
       {:ok, project} = Office.create_project(s, project_attrs())
 
@@ -234,7 +235,7 @@ defmodule LifeTracker.OfficeTest do
 
     test "update_project_status/3 and delete_project/2 broadcast updated and deleted events" do
       s = scope()
-      Events.subscribe("projects")
+      Events.subscribe("projects", Scope.user_id(s))
 
       {:ok, project} = Office.create_project(s, project_attrs())
       {:ok, updated} = Office.update_project_status(s, project, "done")

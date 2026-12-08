@@ -1,6 +1,7 @@
 defmodule LifeTracker.ChoresTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Chores
   alias LifeTracker.Chores.Chore
   alias LifeTracker.Events
@@ -254,7 +255,7 @@ defmodule LifeTracker.ChoresTest do
   describe "realtime" do
     test "create, complete, and delete broadcast chore changes" do
       scope = DataCase.scope_for(DataCase.register_user())
-      Events.subscribe("chores")
+      Events.subscribe("chores", Scope.user_id(scope))
 
       {:ok, chore} = chore_attrs(scope)
       assert_receive {:changed, "chores", :created, %{id: id}}

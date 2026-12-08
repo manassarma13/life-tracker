@@ -15,7 +15,7 @@ defmodule LifeTrackerWeb.OfficeLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("projects")
+    if connected?(socket), do: Events.subscribe("projects", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -97,14 +97,16 @@ defmodule LifeTrackerWeb.OfficeLive do
   @impl true
   def handle_event("save", %{"project" => params}, socket) do
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Office.create_project(scope(socket), params) do
           {:ok, project} ->
             {:noreply, after_save(socket, project, "Project created")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not create project")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not create project")}
         end
 
       id ->
@@ -114,9 +116,11 @@ defmodule LifeTrackerWeb.OfficeLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Project updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update project")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update project")}
         end
     end
   end
@@ -146,6 +150,10 @@ defmodule LifeTrackerWeb.OfficeLive do
   @impl true
   def handle_info({:changed, _topic, _action, _item}, socket) do
     {:noreply, reload(socket)}
+  end
+
+  defp build_form(%Project{} = record) do
+    Office.change_project(record) |> to_form()
   end
 
   defp build_form(params) do
@@ -211,7 +219,7 @@ defmodule LifeTrackerWeb.OfficeLive do
       </div>
 
       <div class="lt-list" id="project-items" phx-update="stream">
-        <p class="lt-empty-state">No projects match this filter.</p>
+        <p id="project-empty" class="lt-empty-state">No projects match this filter.</p>
         <div :for={{id, project} <- @streams.projects} id={id} class="lt-card">
           <div class="lt-card__head">
             <h2 class="lt-card__title">{project.name}</h2>
@@ -272,5 +280,8 @@ defmodule LifeTrackerWeb.OfficeLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

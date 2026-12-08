@@ -5,8 +5,9 @@ defmodule LifeTracker.Reminders do
   `:lookahead_hours`, then broadcasts `{:reminder, user_id, summary}` on the
   `"reminders"` PubSub topic so open LiveViews can react without polling.
 
-  A digest is sent at most once per `{user_id, kind}` per cycle, so a user is
-  not spammed by the same reminder twice within one run.
+  A digest is sent at most once per `{user_id, kind}` while its content is
+  unchanged, so the same reminder is not re-emailed on every cycle. A changed
+  digest (new or resolved items) is sent again.
   """
 
   use GenServer
@@ -35,20 +36,20 @@ defmodule LifeTracker.Reminders do
     interval = Keyword.get(opts, :interval, @default_interval)
     lookahead = Keyword.get(opts, :lookahead_hours, @default_lookahead_hours)
     schedule(interval)
-    {:ok, %{interval: interval, lookahead: lookahead}}
+    {:ok, %{interval: interval, lookahead: lookahead, sent: %{}}}
   end
 
   @impl true
   def handle_info(:check, state) do
-    deliver_all(state)
+    {_delivered, sent} = deliver_all(state)
     schedule(state.interval)
-    {:noreply, state}
+    {:noreply, %{state | sent: sent}}
   end
 
   @impl true
   def handle_call(:check, _from, state) do
-    delivered = deliver_all(state)
-    {:reply, {:ok, delivered}, state}
+    {delivered, sent} = deliver_all(state)
+    {:reply, {:ok, delivered}, %{state | sent: sent}}
   end
 
   defp schedule(interval), do: Process.send_after(self(), :check, interval)
@@ -56,44 +57,66 @@ defmodule LifeTracker.Reminders do
   defp deliver_all(state) do
     now = DateTime.utc_now()
 
-    Accounts.list_users()
-    |> Enum.flat_map(fn user -> reminders_for_user(user, state.lookahead, now) end)
+    Enum.reduce(Accounts.list_users(), {[], state.sent}, fn user, {delivered, sent} ->
+      {user_delivered, sent} = reminders_for_user(user, state.lookahead, now, sent)
+      {delivered ++ user_delivered, sent}
+    end)
   end
 
-  defp reminders_for_user(user, lookahead_hours, now) do
+  defp reminders_for_user(user, lookahead_hours, now, sent) do
     scope = Scope.for_user(user)
     stop = DateTime.add(now, lookahead_hours, :hour)
 
     overdue = Chores.overdue_chores(Chores.list_chores(scope))
-    upcoming = Meetings.upcoming_meetings(scope, 5) |> Enum.filter(&(&1.meeting_at <= stop))
 
-    [
-      maybe_deliver(user, "overdue chores", overdue, fn items ->
-        digest("Overdue chores", Enum.map(items, & &1.title))
-      end),
-      maybe_deliver(user, "upcoming meetings", upcoming, fn items ->
-        digest(
-          "Meetings coming up",
-          Enum.map(items, &"#{&1.title} @ #{DateTime.to_string(&1.meeting_at)}")
-        )
-      end)
-    ]
-    |> Enum.filter(& &1)
+    upcoming =
+      Meetings.upcoming_meetings(scope, 5)
+      |> Enum.filter(&(DateTime.compare(&1.meeting_at, stop) != :gt))
+
+    Enum.reduce(
+      [
+        {"overdue chores", overdue,
+         fn items -> digest("Overdue chores", Enum.map(items, & &1.title)) end},
+        {"upcoming meetings", upcoming,
+         fn items ->
+           digest(
+             "Meetings coming up",
+             Enum.map(items, &"#{&1.title} @ #{DateTime.to_string(&1.meeting_at)}")
+           )
+         end}
+      ],
+      {[], sent},
+      fn {kind, items, fun}, {delivered, sent} ->
+        case maybe_deliver(user, kind, items, fun, sent) do
+          {:sent, _body, sent} -> {[kind | delivered], sent}
+          {:unchanged, sent} -> {delivered, sent}
+          {:empty, sent} -> {delivered, Map.delete(sent, {user.id, kind})}
+          {:failed, sent} -> {delivered, sent}
+        end
+      end
+    )
   end
 
-  defp maybe_deliver(_user, _kind, [], _fun), do: false
-
-  defp maybe_deliver(user, kind, items, fun) do
+  defp maybe_deliver(user, kind, items, fun, sent) do
+    key = {user.id, kind}
     body = fun.(items)
-    subject = "#{kind}: #{length(items)}"
 
-    case deliver_email(user, subject, body) do
-      {:ok, _} ->
-        Events.broadcast_reminder(user.id, %{kind: kind, count: length(items), body: body})
-        true
+    cond do
+      items == [] ->
+        {:empty, sent}
 
-      {:error, _} ->
-        false
+      Map.get(sent, key) == body ->
+        {:unchanged, sent}
+
+      true ->
+        case deliver_email(user, "#{kind}: #{length(items)}", body) do
+          {:ok, _} ->
+            Events.broadcast_reminder(user.id, %{kind: kind, count: length(items), body: body})
+            {:sent, body, Map.put(sent, key, body)}
+
+          {:error, _} ->
+            {:failed, sent}
+        end
     end
   end
 

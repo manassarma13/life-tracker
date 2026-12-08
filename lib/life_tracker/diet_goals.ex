@@ -36,7 +36,7 @@ defmodule LifeTracker.DietGoals do
 
     case result do
       {:ok, goal} ->
-        Events.broadcast("diet_goals", :created, goal)
+        Events.broadcast("diet_goals", Scope.user_id(scope), :created, goal)
         {:ok, goal}
 
       {:error, changeset} ->
@@ -62,7 +62,7 @@ defmodule LifeTracker.DietGoals do
 
     case goal |> Goal.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("diet_goals", :updated, updated)
+        Events.broadcast("diet_goals", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -73,7 +73,7 @@ defmodule LifeTracker.DietGoals do
   def delete_goal(%Scope{} = scope, %Goal{} = goal) do
     Scope.assert_owner(goal, scope)
     {:ok, deleted} = Repo.delete(goal)
-    Events.broadcast("diet_goals", :deleted, deleted)
+    Events.broadcast("diet_goals", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 
@@ -91,7 +91,7 @@ defmodule LifeTracker.DietGoals do
   def progress(%Scope{} = scope, %Goal{} = goal, date \\ Date.utc_today()) do
     {start, stop} = window_for(goal, date)
     total = Meals.sum_metric(scope, goal.metric, start, stop)
-    pct = if goal.target > 0, do: min(total / goal.target * 100, 100), else: 0.0
+    pct = if goal.target > 0, do: min(total / goal.target * 100, 100.0), else: 0.0
 
     %{goal: goal, total: total, target: goal.target, percent: pct, window: {start, stop}}
   end

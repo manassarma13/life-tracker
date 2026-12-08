@@ -76,7 +76,7 @@ defmodule LifeTracker.Vitals do
 
     case result do
       {:ok, vital} ->
-        Events.broadcast("vitals", :created, vital)
+        Events.broadcast("vitals", Scope.user_id(scope), :created, vital)
         {:ok, vital}
 
       {:error, changeset} ->
@@ -89,7 +89,7 @@ defmodule LifeTracker.Vitals do
 
     case vital |> Vital.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("vitals", :updated, updated)
+        Events.broadcast("vitals", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -100,7 +100,7 @@ defmodule LifeTracker.Vitals do
   def delete_vital(%Scope{} = scope, %Vital{} = vital) do
     Scope.assert_owner(vital, scope)
     {:ok, deleted} = Repo.delete(vital)
-    Events.broadcast("vitals", :deleted, deleted)
+    Events.broadcast("vitals", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 

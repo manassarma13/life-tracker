@@ -26,8 +26,14 @@ defmodule LifeTrackerWeb.Auth do
 
   def read_user_session(conn, _opts) do
     case get_session(conn, @session_key) do
-      nil -> conn
-      id -> assign(conn, :current_scope, Scope.for_user(Accounts.get_user!(id)))
+      nil ->
+        conn
+
+      id ->
+        case Accounts.lookup_user(id) do
+          nil -> clear_user_session(conn)
+          user -> assign(conn, :current_scope, Scope.for_user(user))
+        end
     end
   end
 
@@ -53,10 +59,16 @@ defmodule LifeTrackerWeb.Auth do
   end
 
   def put_user_session(conn, user) do
-    put_session(conn, @session_key, user.id)
+    conn
+    |> configure_session(renew: true)
+    |> put_session(@session_key, user.id)
   end
 
-  def clear_user_session(conn), do: put_session(conn, @session_key, nil)
+  def clear_user_session(conn) do
+    conn
+    |> Plug.Conn.clear_session()
+    |> configure_session(drop: true)
+  end
 
   def on_mount(:authenticated, _params, session, socket) do
     case session[@session_key] do
@@ -64,8 +76,10 @@ defmodule LifeTrackerWeb.Auth do
         {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/login")}
 
       id ->
-        {:cont,
-         Phoenix.Component.assign(socket, :current_scope, Scope.for_user(Accounts.get_user!(id)))}
+        case Accounts.lookup_user(id) do
+          nil -> {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/login")}
+          user -> {:cont, Phoenix.Component.assign(socket, :current_scope, Scope.for_user(user))}
+        end
     end
   end
 

@@ -45,7 +45,7 @@ defmodule LifeTracker.Music do
 
     case result do
       {:ok, track} ->
-        Events.broadcast("tracks", :created, track)
+        Events.broadcast("tracks", Scope.user_id(scope), :created, track)
         {:ok, track}
 
       {:error, changeset} ->
@@ -58,7 +58,7 @@ defmodule LifeTracker.Music do
 
     case track |> Track.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("tracks", :updated, updated)
+        Events.broadcast("tracks", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -73,7 +73,7 @@ defmodule LifeTracker.Music do
   def delete_track(%Scope{} = scope, %Track{} = track) do
     Scope.assert_owner(track, scope)
     {:ok, deleted} = Repo.delete(track)
-    Events.broadcast("tracks", :deleted, deleted)
+    Events.broadcast("tracks", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 

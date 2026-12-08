@@ -16,7 +16,7 @@ defmodule LifeTrackerWeb.WorkoutsLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("workouts")
+    if connected?(socket), do: Events.subscribe("workouts", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -75,20 +75,22 @@ defmodule LifeTrackerWeb.WorkoutsLive do
 
   @impl true
   def handle_event("validate", %{"workout" => params}, socket) do
-    {:noreply, assign(socket, :form, build_form(params))}
+    {:noreply, assign(socket, :form, validate_form(params))}
   end
 
   @impl true
   def handle_event("save", %{"workout" => params}, socket) do
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Workouts.create_workout(scope(socket), params) do
           {:ok, workout} ->
             {:noreply, after_save(socket, workout, "Workout logged")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not log workout")}
+             socket
+             |> assign(:form, to_form(changeset, action: :validate))
+             |> put_flash(:error, "Could not log workout")}
         end
 
       id ->
@@ -98,9 +100,11 @@ defmodule LifeTrackerWeb.WorkoutsLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Workout updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update workout")}
+             socket
+             |> assign(:form, to_form(changeset, action: :validate))
+             |> put_flash(:error, "Could not update workout")}
         end
     end
   end
@@ -132,8 +136,16 @@ defmodule LifeTrackerWeb.WorkoutsLive do
     {:noreply, reload(socket)}
   end
 
+  defp build_form(%Workout{} = record) do
+    Workouts.change_workout(record) |> to_form()
+  end
+
   defp build_form(params) do
     %Workout{} |> Workout.changeset(params) |> to_form()
+  end
+
+  defp validate_form(params) do
+    %Workout{} |> Workout.changeset(params) |> to_form(action: :validate)
   end
 
   @impl true
@@ -192,7 +204,9 @@ defmodule LifeTrackerWeb.WorkoutsLive do
       </div>
 
       <div class="lt-list" id="workout-items" phx-update="stream">
-        <p class="lt-empty-state">No workouts match this filter.</p>
+        <p :if={@count == 0} id="workout-empty" class="lt-empty-state">
+          No workouts match this filter.
+        </p>
         <div :for={{id, workout} <- @streams.workouts} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="dumbbell" /></span>
           <div class="lt-item__main">
@@ -226,5 +240,8 @@ defmodule LifeTrackerWeb.WorkoutsLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

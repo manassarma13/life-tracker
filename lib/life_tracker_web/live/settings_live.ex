@@ -2,6 +2,7 @@ defmodule LifeTrackerWeb.SettingsLive do
   use LifeTrackerWeb, :live_view
 
   alias LifeTracker.Accounts
+  alias LifeTracker.Scope
 
   @impl true
   def mount(_params, _session, socket) do
@@ -11,7 +12,7 @@ defmodule LifeTrackerWeb.SettingsLive do
      socket
      |> assign(:current_path, "/settings")
      |> assign(:email_form, to_form(Accounts.change_user(user), as: "email"))
-     |> assign(:password_form, to_form(%{"password" => "", "confirm" => ""}, as: "password"))}
+     |> assign(:password_form, password_form(%{}, user))}
   end
 
   @impl true
@@ -31,6 +32,7 @@ defmodule LifeTrackerWeb.SettingsLive do
             {:noreply,
              socket
              |> put_flash(:info, "Email updated to #{updated.email}.")
+             |> assign(:current_scope, Scope.for_user(updated))
              |> assign(:email_form, to_form(Accounts.change_user(updated), as: "email"))}
 
           {:error, changeset} ->
@@ -40,22 +42,44 @@ defmodule LifeTrackerWeb.SettingsLive do
   end
 
   @impl true
-  def handle_event("change_password", %{"password" => params}, socket) do
+  def handle_event(
+        "change_password",
+        %{"password" => params, "current_password" => password},
+        socket
+      ) do
     user = socket.assigns.current_scope.user
 
-    case Accounts.update_password(user, %{
-           password: params["password"],
-           password_confirmation: params["confirm"]
-         }) do
-      {:ok, _} ->
+    cond do
+      is_nil(Accounts.get_user_by_email_and_password(user.email, password)) ->
         {:noreply,
          socket
-         |> put_flash(:info, "Password updated.")
-         |> assign(:password_form, to_form(%{"password" => "", "confirm" => ""}, as: "password"))}
+         |> put_flash(:error, "Current password is incorrect.")
+         |> assign(:password_form, password_form(params, user))}
 
-      {:error, changeset} ->
-        {:noreply, assign(socket, :password_form, to_form(changeset, as: "password"))}
+      true ->
+        case Accounts.update_password(user, %{
+               password: params["password"],
+               password_confirmation: params["password_confirmation"]
+             }) do
+          {:ok, updated} ->
+            {:noreply,
+             socket
+             |> put_flash(:info, "Password updated.")
+             |> assign(:current_scope, Scope.for_user(updated))
+             |> assign(:password_form, password_form(%{}, updated))}
+
+          {:error, changeset} ->
+            {:noreply, assign(socket, :password_form, to_form(changeset, as: "password"))}
+        end
     end
+  end
+
+  defp password_form(%{} = params, user) do
+    Accounts.change_password(user, %{
+      password: params["password"] || "",
+      password_confirmation: params["password_confirmation"] || ""
+    })
+    |> to_form(as: "password")
   end
 
   @impl true
@@ -76,10 +100,11 @@ defmodule LifeTrackerWeb.SettingsLive do
         <.form for={@password_form} id="password-form" phx-submit="change_password">
           <.input field={@password_form[:password]} type="password" label="New password" />
           <.input
-            field={@password_form[:confirm]}
+            field={@password_form[:password_confirmation]}
             type="password"
             label="Confirm new password"
           />
+          <.input name="current_password" type="password" label="Current password" />
           <button type="submit" class="lt-btn lt-btn--primary" id="password-submit">
             Update password
           </button>

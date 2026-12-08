@@ -1,6 +1,7 @@
 defmodule LifeTracker.DietGoalsTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.DietGoals
   alias LifeTracker.DietGoals.Goal
   alias LifeTracker.Events
@@ -143,7 +144,8 @@ defmodule LifeTracker.DietGoalsTest do
 
     test "weekly goals span the full ISO week" do
       {start, stop} = DietGoals.window_for(%Goal{period: "weekly"}, @today)
-      assert Calendar.strftime(start, "%u") == Calendar.strftime(@today, "%u")
+      assert Calendar.strftime(start, "%u") == "1"
+      assert Calendar.strftime(stop, "%u") == "7"
       assert Date.diff(stop, start) == 6
     end
   end
@@ -236,7 +238,7 @@ defmodule LifeTracker.DietGoalsTest do
   describe "realtime events" do
     test "create_goal/2 broadcasts a created event" do
       s = scope()
-      :ok = Events.subscribe("diet_goals")
+      :ok = Events.subscribe("diet_goals", Scope.user_id(s))
 
       assert {:ok, goal} = DietGoals.create_goal(s, goal_attrs())
       assert_receive {:changed, "diet_goals", :created, ^goal}

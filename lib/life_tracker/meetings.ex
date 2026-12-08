@@ -46,10 +46,9 @@ defmodule LifeTracker.Meetings do
   end
 
   def get_meeting!(%Scope{} = scope, id) do
-    case Repo.get(Meeting, id) do
-      nil -> raise "row does not belong to the current user"
-      meeting -> Scope.assert_owner(meeting, scope) && meeting
-    end
+    Meeting
+    |> Scope.restrict(scope)
+    |> Repo.get!(id)
   end
 
   def create_meeting(%Scope{} = scope, attrs \\ %{}) do
@@ -61,7 +60,7 @@ defmodule LifeTracker.Meetings do
 
     case result do
       {:ok, meeting} ->
-        Events.broadcast("meetings", :created, meeting)
+        Events.broadcast("meetings", Scope.user_id(scope), :created, meeting)
         {:ok, meeting}
 
       {:error, changeset} ->
@@ -74,7 +73,7 @@ defmodule LifeTracker.Meetings do
 
     case meeting |> Meeting.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("meetings", :updated, updated)
+        Events.broadcast("meetings", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -89,7 +88,7 @@ defmodule LifeTracker.Meetings do
   def delete_meeting(%Scope{} = scope, %Meeting{} = meeting) do
     Scope.assert_owner(meeting, scope)
     {:ok, deleted} = Repo.delete(meeting)
-    Events.broadcast("meetings", :deleted, deleted)
+    Events.broadcast("meetings", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 
@@ -97,7 +96,8 @@ defmodule LifeTracker.Meetings do
     Meeting.changeset(meeting, attrs)
   end
 
-  def total_minutes(meetings), do: Enum.sum(Enum.map(meetings, & &1.duration_min))
+  def total_minutes(meetings),
+    do: Enum.reduce(meetings, 0, fn m, acc -> acc + (m.duration_min || 0) end)
 
   @doc "Meeting count and minutes for a single day, in SQL."
   def day_stats(%Scope{} = scope, date \\ Date.utc_today()) do

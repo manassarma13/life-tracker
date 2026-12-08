@@ -49,7 +49,7 @@ defmodule LifeTracker.Meals do
 
     case result do
       {:ok, meal} ->
-        Events.broadcast("meals", :created, meal)
+        Events.broadcast("meals", Scope.user_id(scope), :created, meal)
         {:ok, meal}
 
       {:error, changeset} ->
@@ -62,7 +62,7 @@ defmodule LifeTracker.Meals do
 
     case meal |> Meal.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("meals", :updated, updated)
+        Events.broadcast("meals", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -73,7 +73,7 @@ defmodule LifeTracker.Meals do
   def delete_meal(%Scope{} = scope, %Meal{} = meal) do
     Scope.assert_owner(meal, scope)
     {:ok, deleted} = Repo.delete(meal)
-    Events.broadcast("meals", :deleted, deleted)
+    Events.broadcast("meals", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 
@@ -81,13 +81,11 @@ defmodule LifeTracker.Meals do
     Meal.changeset(meal, attrs)
   end
 
-  @doc "Aggregates the day's macros in SQL instead of summing in Elixir."
+  @doc "Aggregates macros in SQL instead of summing in Elixir. `nil` date means all days."
   def macronutrients(%Scope{} = scope, date \\ Date.utc_today()) do
-    {start, stop} = Time.day_window(date)
-
     Meal
     |> Scope.restrict(scope)
-    |> where([m], m.eaten_at >= ^start and m.eaten_at <= ^stop)
+    |> where_day(date)
     |> select([m], %{
       calories: coalesce(sum(coalesce(m.calories, 0)), 0),
       protein_g: coalesce(sum(coalesce(m.protein_g, 0.0)), 0.0),
@@ -126,6 +124,13 @@ defmodule LifeTracker.Meals do
       nil -> 0.0
       total -> total * 1.0
     end
+  end
+
+  defp where_day(query, nil), do: query
+
+  defp where_day(query, date) do
+    {start, stop} = Time.day_window(date)
+    where(query, [m], m.eaten_at >= ^start and m.eaten_at <= ^stop)
   end
 
   defp normalize_totals(nil), do: %{calories: 0, protein_g: 0.0, carbs_g: 0.0, fat_g: 0.0}

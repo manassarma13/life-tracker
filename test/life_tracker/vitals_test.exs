@@ -1,6 +1,7 @@
 defmodule LifeTracker.VitalsTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Vitals
   alias LifeTracker.Vitals.Vital
@@ -232,7 +233,7 @@ defmodule LifeTracker.VitalsTest do
   describe "realtime events" do
     test "create_vital/2 broadcasts a created event" do
       s = scope()
-      :ok = Events.subscribe("vitals")
+      :ok = Events.subscribe("vitals", Scope.user_id(s))
 
       assert {:ok, vital} = Vitals.create_vital(s, vital_attrs())
       assert_receive {:changed, "vitals", :created, ^vital}

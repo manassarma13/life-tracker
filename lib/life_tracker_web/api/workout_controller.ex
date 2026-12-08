@@ -2,12 +2,13 @@ defmodule LifeTrackerWeb.Api.WorkoutController do
   use LifeTrackerWeb, :controller
 
   alias LifeTracker.Workouts
+  import LifeTrackerWeb.Api.Params
 
   def index(conn, params) do
     date = date_param(params["date"])
 
     opts =
-      [limit: parse_int(params["limit"], 100)] ++
+      [limit: clamp_limit(params["limit"])] ++
         maybe(:date, date) ++ maybe(:discipline, params["discipline"])
 
     workouts = Workouts.list_workouts(conn.assigns.current_scope, opts)
@@ -40,36 +41,5 @@ defmodule LifeTrackerWeb.Api.WorkoutController do
       muscle_group: workout.muscle_group,
       workout_at: workout.workout_at
     }
-  end
-
-  defp date_param(nil) do
-    Date.utc_today()
-  end
-
-  defp date_param(value) do
-    case Date.from_iso8601(value) do
-      {:ok, date} -> date
-      _ -> Date.utc_today()
-    end
-  end
-
-  defp parse_int(nil, default), do: default
-
-  defp parse_int(value, default) do
-    case Integer.parse(value) do
-      {int, _} -> int
-      :error -> default
-    end
-  end
-
-  defp maybe(_key, nil), do: []
-  defp maybe(key, value), do: [{key, value}]
-
-  defp errors_json(changeset) do
-    Ecto.Changeset.traverse_errors(changeset, fn {msg, opts} ->
-      Enum.reduce(opts, msg, fn {key, value}, acc ->
-        String.replace(acc, "%{#{key}}", to_string(value))
-      end)
-    end)
   end
 end

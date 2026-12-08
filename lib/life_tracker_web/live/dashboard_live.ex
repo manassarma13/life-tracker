@@ -12,7 +12,7 @@ defmodule LifeTrackerWeb.DashboardLive do
       |> assign(:date, Date.utc_today())
       |> reload()
 
-    if connected?(socket), do: Events.subscribe_all()
+    if connected?(socket), do: Events.subscribe_all(socket.assigns.current_scope.user.id)
 
     {:ok, socket}
   end
@@ -64,9 +64,19 @@ defmodule LifeTrackerWeb.DashboardLive do
       <.header subtitle={@date_label}>Today</.header>
 
       <div class="lt-filter-bar" id="dashboard-days">
-        <.chip label="Yesterday" active={false} phx_click="day" value="-1" />
-        <.chip label="Today" active={true} phx_click="day" value="0" />
-        <.chip label="Tomorrow" active={false} phx_click="day" value="1" />
+        <.chip
+          label="Yesterday"
+          active={@date == Date.add(Date.utc_today(), -1)}
+          phx_click="day"
+          value="-1"
+        />
+        <.chip label="Today" active={@date == Date.utc_today()} phx_click="day" value="0" />
+        <.chip
+          label="Tomorrow"
+          active={@date == Date.add(Date.utc_today(), 1)}
+          phx_click="day"
+          value="1"
+        />
       </div>
 
       <div class="lt-stat-grid">
@@ -152,12 +162,12 @@ defmodule LifeTrackerWeb.DashboardLive do
         </div>
         <div class="lt-card__body">
           <div class="lt-row">
-            <.link href={~p"/meals"} class="lt-btn lt-btn--primary">Meals</.link>
-            <.link href={~p"/workouts"} class="lt-btn lt-btn--ghost">Workouts</.link>
-            <.link href={~p"/vitals"} class="lt-btn lt-btn--ghost">Vitals</.link>
-            <.link href={~p"/chores"} class="lt-btn lt-btn--ghost">Chores</.link>
-            <.link href={~p"/office"} class="lt-btn lt-btn--ghost">Office</.link>
-            <.link href={~p"/music"} class="lt-btn lt-btn--ghost">Music</.link>
+            <.link navigate={~p"/meals"} class="lt-btn lt-btn--primary">Meals</.link>
+            <.link navigate={~p"/workouts"} class="lt-btn lt-btn--ghost">Workouts</.link>
+            <.link navigate={~p"/vitals"} class="lt-btn lt-btn--ghost">Vitals</.link>
+            <.link navigate={~p"/chores"} class="lt-btn lt-btn--ghost">Chores</.link>
+            <.link navigate={~p"/office"} class="lt-btn lt-btn--ghost">Office</.link>
+            <.link navigate={~p"/music"} class="lt-btn lt-btn--ghost">Music</.link>
           </div>
         </div>
       </div>

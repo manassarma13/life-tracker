@@ -1,6 +1,7 @@
 defmodule LifeTracker.MeetingsTest do
   use LifeTrackerWeb.DataCase, async: true
 
+  alias LifeTracker.Scope
   alias LifeTracker.Events
   alias LifeTracker.Meetings
   alias LifeTracker.Meetings.Meeting
@@ -237,12 +238,16 @@ defmodule LifeTracker.MeetingsTest do
 
       {:ok, mine} = Meetings.create_meeting(s, meeting_attrs())
       {:ok, theirs} = Meetings.create_meeting(other, meeting_attrs(title: "Private sync"))
+      future = DateTime.new!(@today, ~T[23:59:00], "Etc/UTC")
 
-      assert Meetings.list_meetings(s) == [mine]
-      assert Meetings.list_meetings(s, date: @today) == [mine]
-      assert Meetings.day_stats(s, @today) == %{count: 1, minutes: 45}
-      assert Meetings.minutes_for_day(s, @today) == 45
-      assert Meetings.upcoming_meetings(s, 10) == []
+      {:ok, upcoming} =
+        Meetings.create_meeting(s, meeting_attrs(title: "Retro", meeting_at: future))
+
+      assert Meetings.list_meetings(s) == [upcoming, mine]
+      assert Meetings.list_meetings(s, date: @today) == [upcoming, mine]
+      assert Meetings.day_stats(s, @today) == %{count: 2, minutes: 90}
+      assert Meetings.minutes_for_day(s, @today) == 90
+      assert Meetings.upcoming_meetings(s, 10) == [upcoming]
 
       assert Meetings.list_meetings(other) == [theirs]
       assert Meetings.day_stats(other, @today) == %{count: 1, minutes: 45}
@@ -253,7 +258,7 @@ defmodule LifeTracker.MeetingsTest do
       other = scope()
       {:ok, theirs} = Meetings.create_meeting(other, meeting_attrs())
 
-      assert_raise RuntimeError, "row does not belong to the current user", fn ->
+      assert_raise Ecto.NoResultsError, fn ->
         Meetings.get_meeting!(s, theirs.id)
       end
 
@@ -272,7 +277,7 @@ defmodule LifeTracker.MeetingsTest do
   describe "realtime" do
     test "create_meeting/2 broadcasts a created event" do
       s = scope()
-      Events.subscribe("meetings")
+      Events.subscribe("meetings", Scope.user_id(s))
 
       {:ok, meeting} = Meetings.create_meeting(s, meeting_attrs())
 
@@ -281,7 +286,7 @@ defmodule LifeTracker.MeetingsTest do
 
     test "mark_meeting/3 and delete_meeting/2 broadcast updated and deleted events" do
       s = scope()
-      Events.subscribe("meetings")
+      Events.subscribe("meetings", Scope.user_id(s))
 
       {:ok, meeting} = Meetings.create_meeting(s, meeting_attrs())
       {:ok, completed} = Meetings.mark_meeting(s, meeting, "completed")

@@ -22,10 +22,9 @@ defmodule LifeTracker.Office do
   defp where_query(query, status), do: where(query, [p], p.status == ^status)
 
   def get_project!(%Scope{} = scope, id) do
-    case Repo.get(Project, id) do
-      nil -> raise "row does not belong to the current user"
-      project -> Scope.assert_owner(project, scope) && project
-    end
+    Project
+    |> Scope.restrict(scope)
+    |> Repo.get!(id)
   end
 
   def create_project(%Scope{} = scope, attrs \\ %{}) do
@@ -37,7 +36,7 @@ defmodule LifeTracker.Office do
 
     case result do
       {:ok, project} ->
-        Events.broadcast("projects", :created, project)
+        Events.broadcast("projects", Scope.user_id(scope), :created, project)
         {:ok, project}
 
       {:error, changeset} ->
@@ -50,7 +49,7 @@ defmodule LifeTracker.Office do
 
     case project |> Project.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("projects", :updated, updated)
+        Events.broadcast("projects", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -69,7 +68,7 @@ defmodule LifeTracker.Office do
   def delete_project(%Scope{} = scope, %Project{} = project) do
     Scope.assert_owner(project, scope)
     {:ok, deleted} = Repo.delete(project)
-    Events.broadcast("projects", :deleted, deleted)
+    Events.broadcast("projects", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 

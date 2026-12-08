@@ -47,7 +47,7 @@ defmodule LifeTracker.Gaming do
 
     case result do
       {:ok, session} ->
-        Events.broadcast("game_sessions", :created, session)
+        Events.broadcast("game_sessions", Scope.user_id(scope), :created, session)
         {:ok, session}
 
       {:error, changeset} ->
@@ -60,7 +60,7 @@ defmodule LifeTracker.Gaming do
 
     case session |> Session.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("game_sessions", :updated, updated)
+        Events.broadcast("game_sessions", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -71,7 +71,7 @@ defmodule LifeTracker.Gaming do
   def delete_session(%Scope{} = scope, %Session{} = session) do
     Scope.assert_owner(session, scope)
     {:ok, deleted} = Repo.delete(session)
-    Events.broadcast("game_sessions", :deleted, deleted)
+    Events.broadcast("game_sessions", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 
@@ -79,7 +79,9 @@ defmodule LifeTracker.Gaming do
     Session.changeset(session, attrs)
   end
 
-  def total_minutes(sessions), do: Enum.sum(Enum.map(sessions, & &1.duration_min))
+  def total_minutes(sessions),
+    do: Enum.reduce(sessions, 0, fn s, acc -> acc + (s.duration_min || 0) end)
+
   def wins(sessions), do: Enum.count(sessions, &(&1.outcome == "win"))
 
   @doc "Play minutes for the week containing `date`, summed in SQL."
@@ -112,7 +114,7 @@ defmodule LifeTracker.Gaming do
     |> Repo.one()
     |> case do
       nil -> %{count: 0, minutes: 0, wins: 0}
-      stats -> %{count: stats.count, minutes: stats.minutes, wins: stats.wins}
+      stats -> %{count: stats.count || 0, minutes: stats.minutes || 0, wins: stats.wins || 0}
     end
   end
 

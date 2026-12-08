@@ -75,7 +75,15 @@ defmodule LifeTrackerWeb.CoreComponents do
     "exclamation" => ["M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16", "M12 8v5", "M12 16h.01"],
     "flag" => ["M6 4v16", "M6 5h10l-2 4 2 4H6"],
     "bolt" => ["M13 3L6 13h5l-2 8 9-11h-5z"],
-    "search" => ["M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14", "M16 16l4 4"]
+    "search" => ["M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14", "M16 16l4 4"],
+    "settings" => [
+      "M4 7h16",
+      "M4 12h16",
+      "M4 17h16",
+      "M9 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+      "M14 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+      "M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"
+    ]
   }
 
   @doc """
@@ -139,9 +147,9 @@ defmodule LifeTrackerWeb.CoreComponents do
   """
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
   attr :type, :string, default: "button"
-  attr :class, :any
+  attr :class, :any, default: nil
   attr :variant, :string, values: ~w(primary ghost danger)
-  attr :size, :string, values: ~w(sm default)
+  attr :size, :string, values: ~w(sm default), default: "default"
 
   slot :inner_block, required: true
 
@@ -183,6 +191,9 @@ defmodule LifeTrackerWeb.CoreComponents do
     type = assigns[:type] || (field && field.type) || "text"
     errors = assigns[:errors] ++ ((field && field.errors) || [])
 
+    checked =
+      if is_nil(assigns[:checked]), do: (field && field.value) || false, else: assigns[:checked]
+
     assigns =
       assigns
       |> assign(:type, type)
@@ -190,7 +201,7 @@ defmodule LifeTrackerWeb.CoreComponents do
       |> assign(:id, field && field.id)
       |> assign(:name, field && field.name)
       |> assign(:value, field && field.value)
-      |> assign(:checked, assigns[:checked] || (field && field.value))
+      |> assign(:checked, checked)
       |> assign(:invalid, errors != [])
       |> assign(
         :error_text,
@@ -218,17 +229,26 @@ defmodule LifeTrackerWeb.CoreComponents do
             class={["lt-select", @invalid && "lt-select--error", @class]}
             {@rest}
           >
-            <option :for={{label, value} <- @options} value={value}>{label}</option>
+            <option
+              :for={{label, value} <- @options}
+              value={value}
+              selected={to_string(value) == to_string(@value || "")}
+            >
+              {label}
+            </option>
           </select>
         <% {"checkbox", _} -> %>
           <input
             type="checkbox"
             id={@id}
             name={@name}
+            value="true"
             checked={@checked}
             class={["lt-input", @invalid && "lt-input--error", @class]}
             {@rest}
           />
+          <%!-- Unchecked value, so an empty checkbox still submits false --%>
+          <input type="hidden" name={@name} value="false" />
         <% {_, _} -> %>
           <input
             type={@type}

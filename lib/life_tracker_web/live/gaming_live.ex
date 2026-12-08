@@ -16,7 +16,7 @@ defmodule LifeTrackerWeb.GamingLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("game_sessions")
+    if connected?(socket), do: Events.subscribe("game_sessions", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -75,20 +75,22 @@ defmodule LifeTrackerWeb.GamingLive do
 
   @impl true
   def handle_event("validate", %{"session" => params}, socket) do
-    {:noreply, assign(socket, :form, build_form(params))}
+    {:noreply, assign(socket, :form, validate_form(params))}
   end
 
   @impl true
   def handle_event("save", %{"session" => params}, socket) do
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Gaming.create_session(scope(socket), params) do
           {:ok, session} ->
             {:noreply, after_save(socket, session, "Session logged")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not log session")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not log session")}
         end
 
       id ->
@@ -98,9 +100,11 @@ defmodule LifeTrackerWeb.GamingLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Session updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update session")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update session")}
         end
     end
   end
@@ -132,8 +136,20 @@ defmodule LifeTrackerWeb.GamingLive do
     {:noreply, reload(socket)}
   end
 
+  defp build_form(%Session{} = record) do
+    Gaming.change_session(record) |> to_form()
+  end
+
   defp build_form(params) do
     %Session{} |> Session.changeset(params) |> to_form()
+  end
+
+  # Errors only surface once the user has interacted with the form.
+  defp validate_form(params) do
+    %Session{}
+    |> Session.changeset(params)
+    |> Map.put(:action, :validate)
+    |> to_form()
   end
 
   @impl true
@@ -195,8 +211,11 @@ defmodule LifeTrackerWeb.GamingLive do
         </.form>
       </div>
 
+      <p :if={@count == 0} id="session-empty" class="lt-empty-state">
+        No sessions match this filter.
+      </p>
+
       <div class="lt-list" id="session-items" phx-update="stream">
-        <p class="lt-empty-state">No sessions match this filter.</p>
         <div :for={{id, session} <- @streams.sessions} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="gamepad" /></span>
           <div class="lt-item__main">
@@ -231,5 +250,8 @@ defmodule LifeTrackerWeb.GamingLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

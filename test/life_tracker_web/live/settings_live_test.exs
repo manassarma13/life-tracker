@@ -64,11 +64,53 @@ defmodule LifeTrackerWeb.SettingsLiveTest do
 
     view
     |> form("#password-form",
-      password: %{password: "brand-new-password-2", confirm: "brand-new-password-2"}
+      password: %{password: "brand-new-password-2", password_confirmation: "brand-new-password-2"},
+      current_password: password
     )
     |> render_submit()
 
     assert Accounts.get_user_by_email_and_password(user.email, "brand-new-password-2")
     assert is_nil(Accounts.get_user_by_email_and_password(user.email, password))
+  end
+
+  test "rejects a password change with the wrong current password", %{
+    conn: conn,
+    user: user,
+    password: password
+  } do
+    {:ok, view, _html} = live(conn, ~p"/settings")
+
+    html =
+      view
+      |> form("#password-form",
+        password: %{
+          password: "brand-new-password-2",
+          password_confirmation: "brand-new-password-2"
+        },
+        current_password: "not-the-password"
+      )
+      |> render_submit()
+
+    assert html =~ "Current password is incorrect."
+    assert Accounts.get_user_by_email_and_password(user.email, password)
+  end
+
+  test "rejects a password change whose confirmation does not match", %{
+    conn: conn,
+    user: user,
+    password: password
+  } do
+    {:ok, view, _html} = live(conn, ~p"/settings")
+
+    html =
+      view
+      |> form("#password-form",
+        password: %{password: "brand-new-password-2", password_confirmation: "something-else-2"},
+        current_password: password
+      )
+      |> render_submit()
+
+    assert html =~ "does not match password"
+    assert Accounts.get_user_by_email_and_password(user.email, password)
   end
 end

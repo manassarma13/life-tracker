@@ -4,6 +4,7 @@ defmodule LifeTrackerWeb.ChoresLive do
   alias LifeTracker.Chores
   alias LifeTracker.Events
   alias LifeTracker.Chores.Chore
+  alias LifeTrackerWeb.FormParams
 
   @impl true
   def mount(_params, _session, socket) do
@@ -16,7 +17,7 @@ defmodule LifeTrackerWeb.ChoresLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("chores")
+    if connected?(socket), do: Events.subscribe("chores", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -31,7 +32,7 @@ defmodule LifeTrackerWeb.ChoresLive do
     |> assign(:areas, Chores.areas(scope(socket)))
     |> assign(:count, length(chores))
     |> assign(:overdue, Chores.overdue_count(scope(socket)))
-    |> assign(:minutes, Chores.pending_minutes(chores))
+    |> assign(:minutes, Chores.pending_minutes(scope(socket)))
     |> stream(:chores, chores, reset: true)
   end
 
@@ -97,20 +98,24 @@ defmodule LifeTrackerWeb.ChoresLive do
 
   @impl true
   def handle_event("validate", %{"chore" => params}, socket) do
-    {:noreply, assign(socket, :form, build_form(params))}
+    {:noreply, assign(socket, :form, build_form(FormParams.checkbox(params, "recurring")))}
   end
 
   @impl true
   def handle_event("save", %{"chore" => params}, socket) do
+    params = FormParams.checkbox(params, "recurring")
+
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Chores.create_chore(scope(socket), params) do
           {:ok, chore} ->
             {:noreply, after_save(socket, chore, "Chore created")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not create chore")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not create chore")}
         end
 
       id ->
@@ -120,9 +125,11 @@ defmodule LifeTrackerWeb.ChoresLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Chore updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update chore")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update chore")}
         end
     end
   end
@@ -149,6 +156,10 @@ defmodule LifeTrackerWeb.ChoresLive do
   @impl true
   def handle_info({:changed, _topic, _action, _item}, socket) do
     {:noreply, reload(socket)}
+  end
+
+  defp build_form(%Chore{} = record) do
+    Chores.change_chore(record) |> to_form()
   end
 
   defp build_form(params) do
@@ -215,7 +226,7 @@ defmodule LifeTrackerWeb.ChoresLive do
       </div>
 
       <div class="lt-list" id="chore-items" phx-update="stream">
-        <p class="lt-empty-state">No chores match this filter.</p>
+        <p id="chore-empty" class="lt-empty-state">No chores match this filter.</p>
         <div :for={{id, chore} <- @streams.chores} id={id} class="lt-item">
           <span class="lt-item__icon">
             <.icon :if={chore.status == "done"} name="check" />
@@ -271,5 +282,8 @@ defmodule LifeTrackerWeb.ChoresLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

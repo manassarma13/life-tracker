@@ -19,6 +19,7 @@ defmodule LifeTracker.Accounts.User do
     user
     |> cast(attrs, [:email, :password, :password_confirmation])
     |> validate_email()
+    |> unique_constraint(:email)
     |> validate_password()
   end
 
@@ -26,6 +27,7 @@ defmodule LifeTracker.Accounts.User do
     user
     |> cast(attrs, [:email])
     |> validate_email()
+    |> unique_constraint(:email)
   end
 
   def password_changeset(user, attrs) do
@@ -37,6 +39,7 @@ defmodule LifeTracker.Accounts.User do
   defp validate_email(changeset) do
     changeset
     |> validate_required([:email])
+    |> update_change(:email, &String.downcase/1)
     |> validate_format(:email, ~r/^[^@\s]+@[^@\s]+$/,
       message: "must have the @ sign and no spaces"
     )

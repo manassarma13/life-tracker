@@ -4,6 +4,7 @@ defmodule LifeTrackerWeb.DietGoalsLive do
   alias LifeTracker.DietGoals
   alias LifeTracker.Events
   alias LifeTracker.DietGoals.Goal
+  alias LifeTrackerWeb.FormParams
 
   @impl true
   def mount(_params, _session, socket) do
@@ -16,7 +17,12 @@ defmodule LifeTrackerWeb.DietGoalsLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("diet_goals")
+    if connected?(socket) do
+      user_id = scope(socket).user.id
+      Events.subscribe("diet_goals", user_id)
+      # goal progress is derived from meals, so meal changes must refresh it
+      Events.subscribe("meals", user_id)
+    end
 
     {:ok, socket}
   end
@@ -66,19 +72,24 @@ defmodule LifeTrackerWeb.DietGoalsLive do
 
   @impl true
   def handle_event("validate", %{"goal" => params}, socket) do
-    {:noreply, assign(socket, :form, build_form(params))}
+    {:noreply, assign(socket, :form, build_form(FormParams.checkbox(params, "active")))}
   end
 
   @impl true
   def handle_event("save", %{"goal" => params}, socket) do
+    params = FormParams.checkbox(params, "active")
+
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case DietGoals.upsert_goal(scope(socket), params) do
           {:ok, goal} ->
             {:noreply, after_save(socket, goal, "Goal saved")}
 
-          {:error, form} ->
-            {:noreply, socket |> assign(:form, form) |> put_flash(:error, "Could not save goal")}
+          {:error, changeset} ->
+            {:noreply,
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not save goal")}
         end
 
       id ->
@@ -88,9 +99,11 @@ defmodule LifeTrackerWeb.DietGoalsLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Goal updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update goal")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update goal")}
         end
     end
   end
@@ -117,6 +130,10 @@ defmodule LifeTrackerWeb.DietGoalsLive do
   @impl true
   def handle_info({:changed, _topic, _action, _item}, socket) do
     {:noreply, reload(socket)}
+  end
+
+  defp build_form(%Goal{} = record) do
+    DietGoals.change_goal(record) |> to_form()
   end
 
   defp build_form(params) do
@@ -170,7 +187,7 @@ defmodule LifeTrackerWeb.DietGoalsLive do
       </div>
 
       <div class="lt-list" id="goal-items" phx-update="stream">
-        <p class="lt-empty-state">No goals match this filter.</p>
+        <p id="goal-empty" class="lt-empty-state">No goals match this filter.</p>
         <div :for={{id, goal} <- @streams.goals} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="target" /></span>
           <div class="lt-item__main">
@@ -207,7 +224,7 @@ defmodule LifeTrackerWeb.DietGoalsLive do
 
   defp progress_percent(map, id) do
     case Map.get(map, id) do
-      nil -> 0
+      nil -> 0.0
       entry -> entry.percent
     end
   end
@@ -220,5 +237,8 @@ defmodule LifeTrackerWeb.DietGoalsLive do
     end
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

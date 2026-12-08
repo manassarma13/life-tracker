@@ -29,6 +29,10 @@ defmodule LifeTrackerWeb.Layouts do
      [
        {"/music", "Music", "music"},
        {"/gaming", "Gaming", "gamepad"}
+     ]},
+    {"Account",
+     [
+       {"/settings", "Settings", "settings"}
      ]}
   ]
 
@@ -74,8 +78,8 @@ defmodule LifeTrackerWeb.Layouts do
             <div class="lt-nav__group">
               <p class="lt-nav__group-title">{group}</p>
               <%= for {dest, label, icon} <- items do %>
-                <a
-                  href={dest}
+                <.link
+                  navigate={dest}
                   class={[
                     "lt-nav-link",
                     @current_path == dest && "is-active"
@@ -84,7 +88,7 @@ defmodule LifeTrackerWeb.Layouts do
                 >
                   <.icon name={icon} class="lt-nav-link__icon" />
                   <span>{label}</span>
-                </a>
+                </.link>
               <% end %>
             </div>
           <% end %>
@@ -97,12 +101,12 @@ defmodule LifeTrackerWeb.Layouts do
 
       <div class="lt-main-col">
         <header class="lt-topbar">
-          <a href="/" class="lt-brand lt-brand--compact">
+          <.link navigate={~p"/"} class="lt-brand lt-brand--compact">
             <span class="lt-brand__mark">
               <.icon name="pulse" class="lt-brand__icon" />
             </span>
             <span class="lt-brand__name">LifeTracker</span>
-          </a>
+          </.link>
           <.theme_toggle id="theme-toggle-topbar" />
         </header>
 
@@ -113,8 +117,8 @@ defmodule LifeTrackerWeb.Layouts do
 
       <nav class="lt-bottom-nav" aria-label="Primary">
         <%= for {dest, label, icon} <- bottom_nav() do %>
-          <a
-            href={dest}
+          <.link
+            navigate={dest}
             class={[
               "lt-bottom-nav__item",
               @current_path == dest && "is-active"
@@ -123,7 +127,7 @@ defmodule LifeTrackerWeb.Layouts do
           >
             <.icon name={icon} class="lt-bottom-nav__icon" />
             <span class="lt-bottom-nav__label">{label}</span>
-          </a>
+          </.link>
         <% end %>
         <button
           type="button"
@@ -154,8 +158,8 @@ defmodule LifeTrackerWeb.Layouts do
           <div class="lt-sheet__group">
             <p class="lt-nav__group-title">{group}</p>
             <%= for {dest, label, icon} <- items do %>
-              <a
-                href={dest}
+              <.link
+                navigate={dest}
                 class={[
                   "lt-nav-link",
                   @current_path == dest && "is-active"
@@ -164,7 +168,7 @@ defmodule LifeTrackerWeb.Layouts do
               >
                 <.icon name={icon} class="lt-nav-link__icon" />
                 <span>{label}</span>
-              </a>
+              </.link>
             <% end %>
           </div>
         <% end %>

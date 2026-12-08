@@ -16,7 +16,7 @@ defmodule LifeTrackerWeb.MealsLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("meals")
+    if connected?(socket), do: Events.subscribe("meals", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -38,10 +38,7 @@ defmodule LifeTrackerWeb.MealsLive do
   defp date(socket), do: socket.assigns.date
 
   defp macros_for(socket) do
-    case socket.assigns.date do
-      nil -> %{calories: 0, protein_g: 0.0, carbs_g: 0.0, fat_g: 0.0}
-      date -> Meals.macronutrients(scope(socket), date)
-    end
+    Meals.macronutrients(scope(socket), date(socket))
   end
 
   @impl true
@@ -87,13 +84,16 @@ defmodule LifeTrackerWeb.MealsLive do
   @impl true
   def handle_event("save", %{"meal" => params}, socket) do
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Meals.create_meal(scope(socket), params) do
           {:ok, meal} ->
             {:noreply, after_save(socket, meal, "Meal logged")}
 
-          {:error, form} ->
-            {:noreply, socket |> assign(:form, form) |> put_flash(:error, "Could not log meal")}
+          {:error, changeset} ->
+            {:noreply,
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not log meal")}
         end
 
       id ->
@@ -103,9 +103,11 @@ defmodule LifeTrackerWeb.MealsLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Meal updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update meal")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update meal")}
         end
     end
   end
@@ -134,10 +136,12 @@ defmodule LifeTrackerWeb.MealsLive do
     {:noreply, reload(socket)}
   end
 
+  defp build_form(%Meal{} = record) do
+    Meals.change_meal(record) |> to_form()
+  end
+
   defp build_form(params) do
-    %Meal{}
-    |> Meal.changeset(params)
-    |> to_form()
+    %Meal{} |> Meal.changeset(params) |> to_form()
   end
 
   @impl true
@@ -192,7 +196,7 @@ defmodule LifeTrackerWeb.MealsLive do
       </div>
 
       <div class="lt-list" id="meal-items" phx-update="stream">
-        <p class="lt-empty-state">No meals logged for this filter.</p>
+        <p id="meal-empty" class="lt-empty-state">No meals logged for this filter.</p>
         <div :for={{id, meal} <- @streams.meals} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="utensils" /></span>
           <div class="lt-item__main">
@@ -224,6 +228,10 @@ defmodule LifeTrackerWeb.MealsLive do
   end
 
   defp round1(value) when is_number(value), do: Float.round(value * 1.0, 1)
+  defp round1(_value), do: 0
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end

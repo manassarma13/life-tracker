@@ -41,6 +41,7 @@ defmodule LifeTracker.Chores do
     |> select([c], c.area)
     |> distinct(true)
     |> Repo.all()
+    |> Enum.reject(&is_nil/1)
     |> Enum.sort()
   end
 
@@ -59,7 +60,7 @@ defmodule LifeTracker.Chores do
 
     case result do
       {:ok, chore} ->
-        Events.broadcast("chores", :created, chore)
+        Events.broadcast("chores", Scope.user_id(scope), :created, chore)
         {:ok, chore}
 
       {:error, changeset} ->
@@ -72,7 +73,7 @@ defmodule LifeTracker.Chores do
 
     case chore |> Chore.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("chores", :updated, updated)
+        Events.broadcast("chores", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -93,7 +94,7 @@ defmodule LifeTracker.Chores do
   def delete_chore(%Scope{} = scope, %Chore{} = chore) do
     Scope.assert_owner(chore, scope)
     {:ok, deleted} = Repo.delete(chore)
-    Events.broadcast("chores", :deleted, deleted)
+    Events.broadcast("chores", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 

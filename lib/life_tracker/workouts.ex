@@ -49,7 +49,7 @@ defmodule LifeTracker.Workouts do
 
     case result do
       {:ok, workout} ->
-        Events.broadcast("workouts", :created, workout)
+        Events.broadcast("workouts", Scope.user_id(scope), :created, workout)
         {:ok, workout}
 
       {:error, changeset} ->
@@ -62,7 +62,7 @@ defmodule LifeTracker.Workouts do
 
     case workout |> Workout.changeset(attrs) |> Repo.update() do
       {:ok, updated} ->
-        Events.broadcast("workouts", :updated, updated)
+        Events.broadcast("workouts", Scope.user_id(scope), :updated, updated)
         {:ok, updated}
 
       {:error, changeset} ->
@@ -73,7 +73,7 @@ defmodule LifeTracker.Workouts do
   def delete_workout(%Scope{} = scope, %Workout{} = workout) do
     Scope.assert_owner(workout, scope)
     {:ok, deleted} = Repo.delete(workout)
-    Events.broadcast("workouts", :deleted, deleted)
+    Events.broadcast("workouts", Scope.user_id(scope), :deleted, deleted)
     {:ok, deleted}
   end
 
@@ -81,7 +81,8 @@ defmodule LifeTracker.Workouts do
     Workout.changeset(workout, attrs)
   end
 
-  def total_minutes(workouts), do: Enum.sum(Enum.map(workouts, & &1.duration_min))
+  def total_minutes(workouts),
+    do: Enum.reduce(workouts, 0, fn w, acc -> acc + (w.duration_min || 0) end)
 
   @doc "Sums training minutes for the week containing `date`, in SQL."
   def weekly_minutes(%Scope{} = scope, date \\ Date.utc_today()) do

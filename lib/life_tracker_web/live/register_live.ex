@@ -52,7 +52,7 @@ defmodule LifeTrackerWeb.RegisterLive do
             <button type="submit" class="lt-btn lt-btn--primary" id="register-submit">
               Create account
             </button>
-            <.link href={~p"/login"} class="lt-btn lt-btn--ghost">Sign in instead</.link>
+            <.link navigate={~p"/login"} class="lt-btn lt-btn--ghost">Sign in instead</.link>
           </div>
         </.form>
       </div>

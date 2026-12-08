@@ -4,6 +4,7 @@ defmodule LifeTrackerWeb.MusicLive do
   alias LifeTracker.Music
   alias LifeTracker.Events
   alias LifeTracker.Music.Track
+  alias LifeTrackerWeb.FormParams
 
   @impl true
   def mount(_params, _session, socket) do
@@ -16,7 +17,7 @@ defmodule LifeTrackerWeb.MusicLive do
       |> assign(:form, build_form(%{}))
       |> reload()
 
-    if connected?(socket), do: Events.subscribe("tracks")
+    if connected?(socket), do: Events.subscribe("tracks", scope(socket).user.id)
 
     {:ok, socket}
   end
@@ -92,19 +93,25 @@ defmodule LifeTrackerWeb.MusicLive do
 
   @impl true
   def handle_event("validate", %{"track" => params}, socket) do
-    {:noreply, assign(socket, :form, build_form(params))}
+    changeset = %Track{} |> Track.changeset(FormParams.checkbox(params, "favorite"))
+    {:noreply, assign(socket, :form, to_form(changeset, action: :validate))}
   end
 
   @impl true
   def handle_event("save", %{"track" => params}, socket) do
+    params = FormParams.checkbox(params, "favorite")
+
     case socket.assigns.editing_id do
-      nil ->
+      id when id in [nil, "new"] ->
         case Music.create_track(scope(socket), params) do
           {:ok, track} ->
             {:noreply, after_save(socket, track, "Track added")}
 
-          {:error, form} ->
-            {:noreply, socket |> assign(:form, form) |> put_flash(:error, "Could not add track")}
+          {:error, changeset} ->
+            {:noreply,
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not add track")}
         end
 
       id ->
@@ -114,9 +121,11 @@ defmodule LifeTrackerWeb.MusicLive do
           {:ok, updated} ->
             {:noreply, after_save(socket, updated, "Track updated")}
 
-          {:error, form} ->
+          {:error, changeset} ->
             {:noreply,
-             socket |> assign(:form, form) |> put_flash(:error, "Could not update track")}
+             socket
+             |> assign(:form, to_form(changeset))
+             |> put_flash(:error, "Could not update track")}
         end
     end
   end
@@ -143,6 +152,10 @@ defmodule LifeTrackerWeb.MusicLive do
   @impl true
   def handle_info({:changed, _topic, _action, _item}, socket) do
     {:noreply, reload(socket)}
+  end
+
+  defp build_form(%Track{} = record) do
+    Music.change_track(record) |> to_form()
   end
 
   defp build_form(params) do
@@ -202,8 +215,11 @@ defmodule LifeTrackerWeb.MusicLive do
         </.form>
       </div>
 
+      <p :if={@count == 0} id="track-empty" class="lt-empty-state">
+        No tracks match this filter.
+      </p>
+
       <div class="lt-list" id="music-items" phx-update="stream">
-        <p class="lt-empty-state">No tracks match this filter.</p>
         <div :for={{id, track} <- @streams.tracks} id={id} class="lt-item">
           <span class="lt-item__icon"><.icon name="music" /></span>
           <div class="lt-item__main">
@@ -249,5 +265,8 @@ defmodule LifeTrackerWeb.MusicLive do
     """
   end
 
-  defp titleize(value), do: value |> String.replace("_", " ") |> String.capitalize()
+  defp titleize(value) when is_binary(value),
+    do: value |> String.replace("_", " ") |> String.capitalize()
+
+  defp titleize(_value), do: ""
 end
